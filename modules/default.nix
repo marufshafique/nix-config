@@ -11,6 +11,7 @@
 		./zathura.nix
 		./herdr.nix
 		./screenshot.nix
+		./open-pencil.nix
 		./niri
 	];
 }
