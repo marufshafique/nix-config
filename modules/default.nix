@@ -12,6 +12,7 @@
 		./herdr.nix
 		./screenshot.nix
 		./open-pencil.nix
+		./opencode.nix
 		./niri
 	];
 }
