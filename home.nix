@@ -36,6 +36,7 @@
     arduino-ide
     arduino-cli
     avrdude
+    dbeaver-bin
 
     platformio
 
