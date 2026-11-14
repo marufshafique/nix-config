@@ -59,6 +59,72 @@
           - key: "o"
             desc: Off
             cmd: poweroff
+      - key: "w"
+        desc: Workspace
+        submenu:
+          - key: "1"
+            desc: Focus 1
+            cmd: niri msg action focus-workspace 1
+          - key: "2"
+            desc: Focus 2
+            cmd: niri msg action focus-workspace 2
+          - key: "3"
+            desc: Focus 3
+            cmd: niri msg action focus-workspace 3
+          - key: "4"
+            desc: Focus 4
+            cmd: niri msg action focus-workspace 4
+          - key: "5"
+            desc: Focus 5
+            cmd: niri msg action focus-workspace 5
+          - key: "6"
+            desc: Focus 6
+            cmd: niri msg action focus-workspace 6
+          - key: "7"
+            desc: Focus 7
+            cmd: niri msg action focus-workspace 7
+          - key: "8"
+            desc: Focus 8
+            cmd: niri msg action focus-workspace 8
+          - key: "9"
+            desc: Focus 9
+            cmd: niri msg action focus-workspace 9
+          - key: "n"
+            desc: Next
+            cmd: niri msg action focus-workspace-down
+          - key: "p"
+            desc: Prev
+            cmd: niri msg action focus-workspace-up
+          - key: "m"
+            desc: Move to...
+            submenu:
+              - key: "1"
+                desc: Move to 1
+                cmd: niri msg action move-column-to-workspace 1
+              - key: "2"
+                desc: Move to 2
+                cmd: niri msg action move-column-to-workspace 2
+              - key: "3"
+                desc: Move to 3
+                cmd: niri msg action move-column-to-workspace 3
+              - key: "4"
+                desc: Move to 4
+                cmd: niri msg action move-column-to-workspace 4
+              - key: "5"
+                desc: Move to 5
+                cmd: niri msg action move-column-to-workspace 5
+              - key: "6"
+                desc: Move to 6
+                cmd: niri msg action move-column-to-workspace 6
+              - key: "7"
+                desc: Move to 7
+                cmd: niri msg action move-column-to-workspace 7
+              - key: "8"
+                desc: Move to 8
+                cmd: niri msg action move-column-to-workspace 8
+              - key: "9"
+                desc: Move to 9
+                cmd: niri msg action move-column-to-workspace 9
       - key: "l"
         desc: Laptop Screen
         submenu:

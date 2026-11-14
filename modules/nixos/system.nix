@@ -77,6 +77,13 @@
     LC_TIME = "en_US.UTF-8";
   };
 
+  # Disable idle-triggered suspend: logind default IdleAction is already
+  # "ignore" (verified via busctl), but pin it explicitly so idle never
+  # suspends the machine. Manual suspend (power menu) still works.
+  # Note: screen lock / monitor-off was driven by swayidle in
+  # modules/niri/config.kdl (now commented out), not by logind.
+  services.logind.settings.Login.IdleAction = "ignore";
+
   # Enable auto update
   system.autoUpgrade = {
     enable = true;

@@ -307,9 +307,10 @@ layout {
 // Runtime-generated DMS files included at the END of this file take
 // precedence over the values above; edit DMS behavior in DMS Settings.
 spawn-at-startup "dms" "run"
-// Idle handling: lock via DMS after 5 min, power off monitors after 10 min.
-// (Manual lock is Super+Alt+L. swaylock/swayidle installed via ./default.nix.)
-spawn-sh-at-startup "swayidle -w timeout 300 'dms ipc call lock lock' timeout 600 'niri msg action power-off-monitors' before-sleep 'dms ipc call lock lock'"
+// Idle handling: DISABLED — no auto-lock, no auto monitor-off, no auto-sleep.
+// Manual lock is still Super+Alt+L. Re-enable by uncommenting:
+// spawn-sh-at-startup "swayidle -w timeout 300 'dms ipc call lock lock' timeout 600 'niri msg action power-off-monitors' before-sleep 'dms ipc call lock lock'"
+// (swaylock/swayidle installed via ./default.nix.)
 
 // To run a shell command (with variables, pipes, etc.), use spawn-sh-at-startup:
 // spawn-sh-at-startup "qs -c ~/source/qs/MyAwesomeShell"
@@ -445,8 +446,10 @@ binds {
     Mod+Up    { focus-window-up; }
     Mod+Right { focus-column-right; }
     Mod+H     { focus-column-left; }
-    Mod+J     { focus-window-down; }
-    Mod+K     { focus-window-up; }
+    // Mod+J     { focus-window-down; }
+    // Mod+K     { focus-window-up; }
+    Mod+J     { focus-workspace-down; }
+    Mod+K     { focus-workspace-up; }
     Mod+L     { focus-column-right; }
 
     Mod+Ctrl+Left  { move-column-left; }
