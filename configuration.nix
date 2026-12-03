@@ -3,10 +3,13 @@
   imports = [
     /etc/nixos/hardware-configuration.nix
     ./modules/nixos
+    ./services
   ];
   environment.systemPackages = with pkgs; [
     cacert
   ];
+
+  export PENPOT_MCP_URL="http://localhost:9001/mcp/stream?userToken=YOUR_MCP_KEY"
 
   nix.settings.experimental-features = [
     "nix-command"

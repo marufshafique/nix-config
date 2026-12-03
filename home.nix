@@ -38,6 +38,9 @@
     avrdude
     dbeaver-bin
 
+    herdr-core
+    herdr-desktop
+
     platformio
 
     # clangd - C/C++ language server used for PlatformIO / Arduino intellisense

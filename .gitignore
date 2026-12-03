@@ -1,4 +1,7 @@
 .devenv
 devenv.lock
 result*
+# opencode: local/project config often contains MCP tokens (e.g. Penpot userToken)
+opencode.json
+.opencode/
 
