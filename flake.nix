@@ -23,6 +23,11 @@
       url = "github:duxlabs-dev/dux-shell";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Helix fork with the Steel plugin system
+    helix-steel = {
+      url = "github:mattwparas/helix/steel-event-system";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
   outputs =
     inputs@{
@@ -81,6 +86,7 @@
               backupFileExtension = "backup";
 
               extraSpecialArgs = {
+                inherit inputs;
                 neovimPkgs = import inputs.neovim {
                   system = linux;
                   config.allowUnfree = true;
@@ -133,6 +139,7 @@
         };
 
         extraSpecialArgs = {
+          inherit inputs;
           neovimPkgs = import inputs.neovim {
             system = mac;
             config.allowUnfree = true;

@@ -62,13 +62,12 @@
     devenv
   ];
 
-  # Home Manager is pretty good at managing dotfiles. The primary way to manage
-  # plain files is through 'home.file'.
   home.file = {
   };
 
   home.sessionVariables = {
-    # EDITOR = "emacs";
+    NODE_EXTRA_CA_CERTS = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+    NIX_BUILD_SHELL = "${pkgs.zsh}/bin/zsh";
   };
 
   programs.zsh = {

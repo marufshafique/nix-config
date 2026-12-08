@@ -1,7 +1,9 @@
-{ ... }:
+{ pkgs, inputs, ... }:
 {
   programs.helix = {
     enable = true;
+    # Steel plugin-enabled fork (mattwparas:steel-event-system)
+    package = inputs.helix-steel.packages.${pkgs.stdenv.hostPlatform.system}.default;
     settings = {
       theme = "dark_plus";
       editor = {

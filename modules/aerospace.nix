@@ -13,9 +13,10 @@ let
             aerospace move-node-to-workspace --window-id "$id" 1 ;;
           "org.alacritty")
             aerospace move-node-to-workspace --window-id "$id" 2 ;;
-          "com.brave.Browser")
+          "com.brave.Browser"|"com.google.Chrome")
             if [[ "$title" == *DevTools* ]]; then
               aerospace move-node-to-workspace --window-id "$id" 3
+              aerospace layout --window-id "$id" accordion
             else
               aerospace move-node-to-workspace --window-id "$id" 6
             fi ;;
@@ -23,8 +24,6 @@ let
             aerospace move-node-to-workspace --window-id "$id" 4 ;;
           "com.docker.docker"|"com.sequel-ace.sequel-ace"|"com.tinyspeck.slackmacgap"|"com.spotify.client")
             aerospace move-node-to-workspace --window-id "$id" 5 ;;
-          "com.1password.1password")
-            aerospace move-node-to-workspace --window-id "$id" 7 ;;
         esac
       done
   '';
@@ -71,11 +70,30 @@ in
             app-id = "com.brave.Browser";
             window-title-regex-substring = "DevTools";
           };
-          run = [ "move-node-to-workspace 3" ];
+          run = [
+            "move-node-to-workspace 3"
+            "layout accordion"
+          ];
         }
         {
           "if" = {
             app-id = "com.brave.Browser";
+          };
+          run = [ "move-node-to-workspace 6" ];
+        }
+        {
+          "if" = {
+            app-id = "com.google.Chrome";
+            window-title-regex-substring = "DevTools";
+          };
+          run = [
+            "move-node-to-workspace 3"
+            "layout accordion"
+          ];
+        }
+        {
+          "if" = {
+            app-id = "com.google.Chrome";
           };
           run = [ "move-node-to-workspace 6" ];
         }
@@ -125,10 +143,13 @@ in
           "if" = {
             app-id = "com.1password.1password";
           };
-          run = [
-            "layout floating"
-            "move-node-to-workspace 7"
-          ];
+          run = [ "layout floating" ];
+        }
+        {
+          "if" = {
+            app-id = "com.apple.finder";
+          };
+          run = [ "layout floating" ];
         }
         {
           "if" = {

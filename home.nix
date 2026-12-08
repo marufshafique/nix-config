@@ -31,7 +31,6 @@
     fastfetch
     tmux
     vim
-    helix
     vscode
     arduino-ide
     arduino-cli
