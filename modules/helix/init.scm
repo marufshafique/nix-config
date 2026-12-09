@@ -56,12 +56,15 @@
 ;; ---------------------------------------------------------------------------
 ;; Keys
 ;;   Space e  -> toggle the file tree
+;;   Space l g -> lazygit popup
+;;   Space l r -> revert the git hunk under the cursor
 ;;   C-h      -> left window, or into the file tree
 ;;   C-l      -> right window (inside the tree: back to the editor)
 ;; ---------------------------------------------------------------------------
 (keymap (global)
         (normal (space (e ":toggle-file-tree")
-                       (l (g ":lazygit")))
+                       (l (g ":lazygit")
+                          (r ":reset-diff-change")))
                 (C-h ":focus-left")
                 (C-l "jump_view_right")))
 
