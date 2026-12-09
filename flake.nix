@@ -23,6 +23,21 @@
       url = "github:duxlabs-dev/dux-shell";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Helix fork with the Steel plugin system
+    helix-steel = {
+      url = "github:mattwparas/helix/steel-event-system";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    # Helix Steel plugins (installed into ~/.local/share/steel/cogs by modules/helix.nix)
+    grove-hx = {
+      url = "github:ivoronin/grove.hx/82b8aa936a535644bb724d1319b9a0217d21b0c4";
+      flake = false;
+    };
+    devicons-hx = {
+      # pinned to the sha grove's cog.scm depends on (v0.1.0)
+      url = "github:ivoronin/devicons.hx/6e847c1e00850d98d69aca07e63cc81417a6959c";
+      flake = false;
+    };
   };
   outputs =
     inputs@{
@@ -49,6 +64,10 @@
           environment.systemPackages = with pkgs; [
             cloudflared
           ];
+
+          # Font used by ghostty/alacritty (installed on NixOS in configuration.nix).
+          # Without it macOS falls back to an older symbol set, e.g. no CSS icon.
+          fonts.packages = [ pkgs.nerd-fonts.droid-sans-mono ];
 
           nixpkgs.hostPlatform = mac;
           nixpkgs.config = {
@@ -81,6 +100,7 @@
               backupFileExtension = "backup";
 
               extraSpecialArgs = {
+                inherit inputs;
                 neovimPkgs = import inputs.neovim {
                   system = linux;
                   config.allowUnfree = true;
@@ -133,6 +153,7 @@
         };
 
         extraSpecialArgs = {
+          inherit inputs;
           neovimPkgs = import inputs.neovim {
             system = mac;
             config.allowUnfree = true;

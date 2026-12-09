@@ -7,6 +7,12 @@
 		python3
 	];
 
+	# vim-herdr-navigation: forward ctrl+h/j/k/l to these apps instead of moving
+	# herdr pane focus, so helix can move between its own splits (e.g. file tree).
+	# Lower-cased foreground process name, matched as an ERE. Read by the herdr
+	# server, so restart herdr after changing it.
+	home.sessionVariables.HERDR_NAV_PASSTHROUGH_RE = "^(.*/)?hx$";
+
 	programs.herdr = {
 		enable = true;
 
