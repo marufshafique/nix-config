@@ -28,6 +28,16 @@
       url = "github:mattwparas/helix/steel-event-system";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Helix Steel plugins (installed into ~/.local/share/steel/cogs by modules/helix.nix)
+    grove-hx = {
+      url = "github:ivoronin/grove.hx/82b8aa936a535644bb724d1319b9a0217d21b0c4";
+      flake = false;
+    };
+    devicons-hx = {
+      # pinned to the sha grove's cog.scm depends on (v0.1.0)
+      url = "github:ivoronin/devicons.hx/6e847c1e00850d98d69aca07e63cc81417a6959c";
+      flake = false;
+    };
   };
   outputs =
     inputs@{

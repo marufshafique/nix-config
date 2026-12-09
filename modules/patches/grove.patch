@@ -1,0 +1,363 @@
+diff --git a/grove.scm b/grove.scm
+index d52183c..b55cd98 100644
+--- a/grove.scm
++++ b/grove.scm
+@@ -31,7 +31,10 @@
+          #:git-created-foreground
+          [git-created-foreground #f]
+          #:unsaved-mark-foreground
+-         [unsaved-mark-foreground #f])
++         [unsaved-mark-foreground #f]
++         ;; local patch: colour for directory icons and names
++         #:directory-foreground
++         [directory-foreground #f])
+   (grove-theme-value
+     (list
+       (cons 'pane-background pane-background)
+@@ -47,7 +50,8 @@
+       (cons 'git-deleted-foreground git-deleted-foreground)
+       (cons 'git-modified-foreground git-modified-foreground)
+       (cons 'git-created-foreground git-created-foreground)
+-      (cons 'unsaved-mark-foreground unsaved-mark-foreground))))
++      (cons 'unsaved-mark-foreground unsaved-mark-foreground)
++      (cons 'directory-foreground directory-foreground))))
+ 
+ (define (valid-theme-source? source)
+   (or
+diff --git a/src/adapters/git.scm b/src/adapters/git.scm
+index c292afd..938df60 100644
+--- a/src/adapters/git.scm
++++ b/src/adapters/git.scm
+@@ -4,9 +4,20 @@
+ 
+ (provide observe)
+ 
++;; local patch: the prefix only depends on the root, so run rev-parse once per root
++(define *prefix-cache* (hash))
++
++(define (prefix-for root)
++  (define cached (hash-try-get *prefix-cache* root))
++  (or
++    cached
++    (let ([prefix (command.run (list "-C" root "rev-parse" "--show-prefix"))])
++      (when prefix
++        (set! *prefix-cache* (hash-insert *prefix-cache* root prefix)))
++      prefix)))
++
+ (define (observe root)
+-  (define directory-prefix
+-    (command.run (list "-C" root "rev-parse" "--show-prefix")))
++  (define directory-prefix (prefix-for root))
+   (define status-output
+     (and
+       directory-prefix
+diff --git a/src/adapters/helix.scm b/src/adapters/helix.scm
+index 2a864e3..8524794 100644
+--- a/src/adapters/helix.scm
++++ b/src/adapters/helix.scm
+@@ -1,4 +1,5 @@
+ (require "helix/misc.scm")
++(require "helix/ext.scm")
+ (require (prefix-in helix. "helix/commands.scm"))
+ (require (prefix-in layout. "../domain/layout.scm"))
+ (require (prefix-in model. "../domain/model.scm"))
+@@ -25,7 +26,9 @@
+ 
+ (struct rendered-frame (root layout))
+ 
+-(define (observe model-at-observation focus?)
++;; local patch: run-git? #f reuses the last git status instead of running
++;; `git status` (only opening/focusing Grove and file operations run git)
++(define (observe model-at-observation focus? run-git?)
+   (define observed-root (host.workspace-root))
+   (define active-path (host.active-path))
+   (define active-id
+@@ -39,13 +42,52 @@
+   (model.observation-snapshot
+     observed-root
+     (scanner.scan observed-root scan-scope)
+-    (git.observe observed-root)
++    (cond
++      [(and run-git? (not (boolean? run-git?))) run-git?]
++      [run-git? (git.observe observed-root)]
++      [(equal? observed-root (model.root model-at-observation))
++        (model.current-git-status model-at-observation)]
++      [else #f])
+     active-id))
+ 
+ (define (refresh-now!)
+-  (define snapshot (observe *model* #f))
++  (define snapshot (observe *model* #f #f))
+   (dispatch! model.observation-received snapshot))
+ 
++;; local patch: async git status. `git status` + parsing runs on a native
++;; thread; the result is handed back to the main thread with hx.with-context.
++;; A generation counter drops results that a newer request has superseded.
++(define *git-generation* 0)
++
++(define (git-status-arrived! root generation status)
++  (when (and status
++             (= generation *git-generation*)
++             (equal? root (host.workspace-root)))
++    (dispatch! model.observation-received (observe *model* #f status))
++    (helix.redraw)))
++
++(define (request-git-status!)
++  (set! *git-generation* (+ 1 *git-generation*))
++  (define generation *git-generation*)
++  (define root (host.workspace-root))
++  (spawn-native-thread
++    (lambda ()
++      (define status (with-handler (lambda (_cause) #f) (git.observe root)))
++      (hx.with-context
++        (lambda () (git-status-arrived! root generation status)))))
++  void)
++
++;; true when the model already holds a git status for the current root, so a
++;; render can use it immediately and refresh it in the background
++(define (cached-git-status?)
++  (and (model.current-git-status *model*)
++       (equal? (host.workspace-root) (model.root *model*))))
++
++;; local patch: refresh including git status (after create / rename / delete)
++(define (refresh-with-git-now!)
++  (refresh-now!)
++  (request-git-status!))
++
+ (define (schedule-refresh!)
+   (enqueue-thread-local-callback refresh-now!))
+ 
+@@ -54,7 +96,10 @@
+ 
+ ; ADR 0011: keep timer recursion at module scope to avoid an expired capture.
+ (define (refresh-and-reschedule!)
+-  (refresh-now!)
++  ;; local patch: skip the timed rescan + git status while Grove is hidden;
++  ;; focusing Grove does a fresh scan anyway
++  (when (model.presentation-requested? *model*)
++    (refresh-now!))
+   (subscribe-to-refresh!))
+ 
+ (define (subscribe-to-refresh!)
+@@ -76,11 +121,11 @@
+     [(equal? kind 'create)
+       (apply
+         files.prompt-create!
+-        (append arguments (list created-file! refresh-now!)))]
++        (append arguments (list created-file! refresh-with-git-now!)))]
+     [(equal? kind 'rename)
+-      (apply files.prompt-rename! (append arguments (list refresh-now!)))]
++      (apply files.prompt-rename! (append arguments (list refresh-with-git-now!)))]
+     [(equal? kind 'delete)
+-      (apply files.confirm-delete! (append arguments (list refresh-now!)))]
++      (apply files.confirm-delete! (append arguments (list refresh-with-git-now!)))]
+     [else (error "unknown Model command")]))
+ 
+ (define (release-pane!)
+@@ -112,10 +157,12 @@
+ (define (render-current! geometry frame)
+   (if
+     *focus-next-frame?*
+-    (let ([snapshot (observe *model* #t)])
++    (let* ([async? (cached-git-status?)]
++           [snapshot (observe *model* #t (not async?))])
+       (set! *focus-next-frame?* #f)
+       (commit!
+-        (model.focus-frame-observed *model* snapshot geometry)))
++        (model.focus-frame-observed *model* snapshot geometry))
++      (when async? (request-git-status!)))
+     (commit! (model.geometry-observed *model* geometry)))
+   (define model-at-render *model*)
+   (define current-layout (model.presented-layout model-at-render))
+@@ -154,7 +201,10 @@
+   (component.install! side render-current! handle-event!)
+   (hooks.install! dispatch!)
+   (subscribe-to-refresh!)
+-  (refresh-now!))
++  (refresh-now!)
++  ;; local patch: warm the git status in the background at startup so the
++  ;; first open of the tree doesn't wait for `git status`
++  (request-git-status!))
+ 
+ (define (start! side width icons? guides? visibility theme-sources)
+   (when *started?*
+diff --git a/src/adapters/helix/input.scm b/src/adapters/helix/input.scm
+index f0ed4e9..76a256d 100644
+--- a/src/adapters/helix/input.scm
++++ b/src/adapters/helix/input.scm
+@@ -44,6 +44,8 @@
+       (model.cursor-move-requested current-model 'next)]
+     [(or (key-event-up? event) (plain? #\k))
+       (model.cursor-move-requested current-model 'previous)]
++    ;; local patch: Shift+h toggles hidden / git-ignored entries
++    [(plain? #\H) (model.show-hidden-toggle-requested current-model)]
+     [(or (key-event-right? event) (plain? #\l))
+       (model.cursor-expansion-requested current-model 'expand)]
+     [(or (key-event-left? event) (plain? #\h))
+diff --git a/src/adapters/helix/render.scm b/src/adapters/helix/render.scm
+index e9b5566..19eba2c 100644
+--- a/src/adapters/helix/render.scm
++++ b/src/adapters/helix/render.scm
+@@ -136,7 +136,7 @@
+         [(member (tree.entry-kind entry) '(directory directory-link))
+           (run
+             (if (row.expanded? current-facts entry) "" "")
+-            base-style)]
++            (style-fg base-style (hash-ref current-theme 'directory-foreground)))]
+         [else #f])))
+   (if
+     icon-run
+@@ -161,7 +161,11 @@
+         (hash-ref current-theme 'filesystem-error-foreground))
+       ; Colored statuses are exactly the Theme roles named after them.
+       ; Ignored has no role and dims the label instead.
+-      (and git-status (hash-try-get current-theme git-status))))
++      (and git-status (hash-try-get current-theme git-status))
++      ;; local patch: colour directory names
++      (and
++        (member (tree.entry-kind entry) '(directory directory-link))
++        (hash-ref current-theme 'directory-foreground))))
+   (define label-base
+     (if
+       label-foreground
+diff --git a/src/adapters/helix/theme.scm b/src/adapters/helix/theme.scm
+index edfd409..e07cd24 100644
+--- a/src/adapters/helix/theme.scm
++++ b/src/adapters/helix/theme.scm
+@@ -83,6 +83,9 @@
+     'created (foreground 'git-created-foreground '("diff.plus") Color/Green)
+     'unsaved-mark-foreground
+     (foreground 'unsaved-mark-foreground '("info") Color/Cyan)
++    ;; local patch: directory icon + name colour
++    'directory-foreground
++    (foreground 'directory-foreground '("ui.text.directory") Color/Yellow)
+     'icon-palette
+     (and
+       icons?
+diff --git a/src/domain/model.scm b/src/domain/model.scm
+index 357dc71..473f656 100644
+--- a/src/domain/model.scm
++++ b/src/domain/model.scm
+@@ -3,6 +3,7 @@
+ (require (prefix-in path. "path.scm"))
+ (require (prefix-in tree. "tree.scm"))
+ (require (prefix-in row. "row.scm"))
++(require (prefix-in git. "git.scm"))
+ 
+ (provide init
+   root
+@@ -23,6 +24,8 @@
+   focus-released
+   created-file-open-requested
+   visibility-toggle-requested
++  show-hidden-toggle-requested
++  current-git-status
+   cursor-move-requested
+   cursor-expansion-requested
+   cursor-open-requested
+@@ -130,12 +133,77 @@
+ (define (without-focus model)
+   (copy-model model #:cursor #f))
+ 
++;; local patch: expose the last git status so refreshes can reuse it
++(define (current-git-status model) (model-value-git-status model))
++
++;; local patch: hide dotfiles and git-ignored entries unless toggled on
++(define *show-hidden* #f)
++
++(define (dot-name? name)
++  (and
++    (> (string-length name) 0)
++    (char=? (string-ref name 0) #\.)))
++
++(define (concealed-id? git-status id)
++  (and
++    (not (path.root-id? id))
++    (or
++      (dot-name? (path.basename id))
++      (equal? (git.status-for git-status id #f) 'ignored))))
++
++;; Entries come in tree order (parents before children), so one pass with a
++;; set of hidden directory ids is enough.
++(define (filter-hidden git-status entries)
++  (let loop ([remaining entries] [hidden (hashset)] [result '()])
++    (if
++      (null? remaining)
++      (reverse result)
++      (let* ([entry (car remaining)]
++             [id (tree.entry-id entry)]
++             [parent (path.parent-id id)])
++        (if
++          (or
++            (and parent (hashset-contains? hidden parent))
++            (concealed-id? git-status id))
++          (loop (cdr remaining) (hashset-insert hidden id) result)
++          (loop (cdr remaining) hidden (cons entry result)))))))
++
++;; visible-entries is called several times per keypress; reuse the last result
++;; while the tree, git status, expansion and toggle are unchanged.
++(define *visible-cache* #f)
++
++(define (cached-visible tree-value git-status expansion-value compute)
++  (define key (list tree-value git-status expansion-value *show-hidden*))
++  (if
++    (and
++      *visible-cache*
++      (let ([old (car *visible-cache*)])
++        (and
++          (eq? (list-ref old 0) tree-value)
++          (eq? (list-ref old 1) git-status)
++          (eq? (list-ref old 2) expansion-value)
++          (eq? (list-ref old 3) *show-hidden*))))
++    (cdr *visible-cache*)
++    (let ([value (compute)])
++      (set! *visible-cache* (cons key value))
++      value)))
++
+ (define (visible-entries model)
+   (if
+     (and (model-value-root model) (model-value-tree model))
+-    (expansion.visible
++    (cached-visible
++      (model-value-tree model)
++      (model-value-git-status model)
+       (model-value-expansion model)
+-      (model-value-tree model))
++      (lambda ()
++        (let ([entries
++                (expansion.visible
++                  (model-value-expansion model)
++                  (model-value-tree model))])
++          (if
++            *show-hidden*
++            entries
++            (filter-hidden (model-value-git-status model) entries)))))
+     '()))
+ 
+ (define (row-facts model)
+@@ -577,6 +645,25 @@
+         'always))
+     #f))
+ 
++;; local patch: toggle hidden entries; keep the cursor on a visible row
++(define (show-hidden-toggle-requested model)
++  (set! *show-hidden* (not *show-hidden*))
++  (define entries (visible-entries model))
++  (define cursor (model-value-cursor model))
++  (define next-cursor
++    (cond
++      [(not cursor) cursor]
++      [(tree.index-of entries cursor) cursor]
++      [else
++        (or
++          (findf
++            (lambda (ancestor) (tree.index-of entries ancestor))
++            (reverse (path.ancestor-ids cursor)))
++          path.root-id)]))
++  (update-result
++    (reveal-cursor (copy-model model #:cursor next-cursor #:anchor next-cursor))
++    #f))
++
+ (define (row-pressed model id)
+   (activate-entry model (entry-for-id model id) 'normal))
+ 

@@ -16,6 +16,23 @@
         "type": "github"
       }
     },
+    "devicons-hx": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1784842565,
+        "narHash": "sha256-CbT3erUjBFn/WWzv1NFbkFE0B/uhofNhPTK5LlS8R+Q=",
+        "owner": "ivoronin",
+        "repo": "devicons.hx",
+        "rev": "6e847c1e00850d98d69aca07e63cc81417a6959c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ivoronin",
+        "repo": "devicons.hx",
+        "rev": "6e847c1e00850d98d69aca07e63cc81417a6959c",
+        "type": "github"
+      }
+    },
     "dms": {
       "inputs": {
         "dank-qml-common": "dank-qml-common",
@@ -51,6 +68,23 @@
       "original": {
         "owner": "NixOS",
         "repo": "flake-compat",
+        "type": "github"
+      }
+    },
+    "grove-hx": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1789471068,
+        "narHash": "sha256-6YnT/sWGRYQdyrOmpZFW4fGtnWYHGgqTcDtSCdqbIq0=",
+        "owner": "ivoronin",
+        "repo": "grove.hx",
+        "rev": "82b8aa936a535644bb724d1319b9a0217d21b0c4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ivoronin",
+        "repo": "grove.hx",
+        "rev": "82b8aa936a535644bb724d1319b9a0217d21b0c4",
         "type": "github"
       }
     },
@@ -150,7 +184,9 @@
     },
     "root": {
       "inputs": {
+        "devicons-hx": "devicons-hx",
         "dms": "dms",
+        "grove-hx": "grove-hx",
         "helix-steel": "helix-steel",
         "home-manager": "home-manager",
         "neovim": "neovim",

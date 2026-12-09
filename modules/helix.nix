@@ -1,9 +1,41 @@
 { pkgs, inputs, ... }:
+let
+  # Grove file tree plugin with local changes (folder colours, hidden/ignored
+  # file toggle, faster redraws, async git status). Regenerate the patch with
+  # `git diff` in a grove.hx checkout.
+  grove = pkgs.applyPatches {
+    name = "grove-hx";
+    src = inputs.grove-hx;
+    patches = [ ./patches/grove.patch ];
+  };
+in
 {
+  # Steel cogs, loaded by ~/.config/helix/init.scm via (require "grove/grove.scm")
+  home.file.".local/share/steel/cogs/grove".source = grove;
+  home.file.".local/share/steel/cogs/devicons".source = inputs.devicons-hx;
+
+  # Steel plugin config: init.scm runs at startup, helix.scm exports :commands
+  xdg.configFile."helix/init.scm".source = ./helix/init.scm;
+  xdg.configFile."helix/helix.scm".source = ./helix/helix.scm;
+
   programs.helix = {
     enable = true;
     # Steel plugin-enabled fork (mattwparas:steel-event-system)
-    package = inputs.helix-steel.packages.${pkgs.stdenv.hostPlatform.system}.default;
+    # Built from source (not in the binary cache), so only build the
+    # tree-sitter grammars listed here instead of all ~300. Names are the
+    # [[grammar]] names in helix's languages.toml; add one to get highlighting.
+    package = inputs.helix-steel.packages.${pkgs.stdenv.hostPlatform.system}.default.override {
+      includeGrammarIf = grammar: builtins.elem grammar.name [
+        # web
+        "html" "css" "scss" "javascript" "typescript" "tsx" "vue" "svelte"
+        # systems / backend
+        "go" "gomod" "gotmpl" "rust" "zig" "c" "cpp" "dart" "python" "sql"
+        # config / data / docs
+        "nix" "json" "toml" "yaml" "markdown" "markdown_inline" "dockerfile" "make"
+        # shell / git / misc
+        "bash" "lua" "scheme" "regex" "comment" "diff" "git-rebase" "git-config"
+      ];
+    };
     settings = {
       theme = "dark_plus";
       editor = {

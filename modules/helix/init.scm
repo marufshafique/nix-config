@@ -1,0 +1,60 @@
+(require "helix/editor.scm")
+(require (prefix-in helix.static. "helix/static.scm"))
+(require "helix/keymaps.scm")
+(require "grove/grove.scm")
+(require "helix/components.scm")
+(require "helix/themes.scm")
+
+;; ---------------------------------------------------------------------------
+;; Grove file tree (https://github.com/ivoronin/grove.hx)
+;; Coloured file-type icons, tree guides, git / unsaved markers.
+;; Starts hidden; Space e toggles it.
+;; ---------------------------------------------------------------------------
+(grove-start!
+  #:visibility 'focused
+  #:theme
+  (grove-theme
+    ;; Folder icon + name colour (local Grove patch). Use a theme key such as
+    ;; "ui.text.directory" instead to follow the active Helix theme.
+    #:directory-foreground (style-fg (style) (string->color "#b9bb25"))
+
+    ;; Row highlights. The theme defaults (ui.bufferline.active = bright blue)
+    ;; make git-coloured names unreadable on the current file's row.
+    #:active-file-background (style-bg (style) (string->color "#37373d"))
+    #:cursor (style-fg (style-bg (style) (string->color "#04395e"))
+                       (string->color "#ffffff"))
+
+    ;; Git status colours (VS Code explorer style; the theme's diff.* colours are
+    ;; too dark to read on highlighted rows)
+    #:git-modified-foreground (style-fg (style) (string->color "#e2c08d"))
+    #:git-created-foreground  (style-fg (style) (string->color "#73c991"))
+    #:git-deleted-foreground  (style-fg (style) (string->color "#f48771"))
+    #:git-conflict-foreground (style-fg (style) (string->color "#e4676b"))))
+
+(define grove-open? #f)
+
+;;@doc
+;; Toggle the Grove file tree (show + focus it, or hide it)
+(define (toggle-file-tree)
+  (grove-visibility-toggle!)
+  (set! grove-open? (not grove-open?))
+  (when grove-open? (grove-focus!)))
+
+;;@doc
+;; Move to the window on the left, or into the file tree at the left edge
+(define (focus-left)
+  (define before (editor-focus))
+  (helix.static.jump_view_left)
+  (when (and grove-open? (equal? before (editor-focus)))
+    (grove-focus!)))
+
+;; ---------------------------------------------------------------------------
+;; Keys
+;;   Space e  -> toggle the file tree
+;;   C-h      -> left window, or into the file tree
+;;   C-l      -> right window (inside the tree: back to the editor)
+;; ---------------------------------------------------------------------------
+(keymap (global)
+        (normal (space (e ":toggle-file-tree"))
+                (C-h ":focus-left")
+                (C-l "jump_view_right")))
