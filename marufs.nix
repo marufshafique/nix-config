@@ -111,12 +111,6 @@
     };
   };
 
-  # programs.git = {
-  #   enable = true;
-  #   userName = "shm-wtag";
-  #   userEmail = "maruf.shafique@welldev.io";
-  # };
-
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
 }

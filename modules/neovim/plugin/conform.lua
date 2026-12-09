@@ -3,7 +3,6 @@ require("conform").setup({
     rust = { "rustfmt" },
 		dart = { "dart_format" },
 		lua = { "stylua" },
-		dart = { "dart_format" },
 		javascript = { "prettier" },
 		javascriptreact = { "prettier" },
 		typescript = { "prettier" },
