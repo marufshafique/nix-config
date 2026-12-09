@@ -22,6 +22,10 @@
     ;; Row highlights. The theme defaults (ui.bufferline.active = bright blue)
     ;; make git-coloured names unreadable on the current file's row.
     #:active-file-background (style-bg (style) (string->color "#37373d"))
+
+    ;; Parent folders pinned at the top when scrolled. Default is the
+    ;; ui.virtual.ruler background; an empty style uses the tree background.
+    #:pinned-ancestor-row (style)
     #:cursor (style-fg (style-bg (style) (string->color "#04395e"))
                        (string->color "#ffffff"))
 

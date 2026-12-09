@@ -87,7 +87,7 @@ in
         vue-language-server = {
           command = "vue-language-server";
           args = [ "--stdio" ];
-          config.typescript.tsdk = "/Users/marufs/.npm-global/lib/node_modules/typescript/lib";
+          config.typescript.tsdk = "${pkgs.typescript_5}/lib/node_modules/typescript/lib";
         };
       };
       language = [

@@ -65,6 +65,10 @@
             cloudflared
           ];
 
+          # Font used by ghostty/alacritty (installed on NixOS in configuration.nix).
+          # Without it macOS falls back to an older symbol set, e.g. no CSS icon.
+          fonts.packages = [ pkgs.nerd-fonts.droid-sans-mono ];
+
           nixpkgs.hostPlatform = mac;
           nixpkgs.config = {
             allowUnfree = true;

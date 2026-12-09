@@ -51,6 +51,86 @@ index c292afd..938df60 100644
    (define status-output
      (and
        directory-prefix
+diff --git a/src/adapters/helix/input.scm b/src/adapters/helix/input.scm
+index f0ed4e9..ea99a51 100644
+--- a/src/adapters/helix/input.scm
++++ b/src/adapters/helix/input.scm
+@@ -27,7 +27,12 @@
+     [(= kind 11) 'wheel-up]
+     [else #f]))
+ 
++;; local patch: pending `g` for the gg / ge sequences
++(define *g-pending* #f)
++
+ (define (key-update current-model event)
++  (define g-pending? *g-pending*)
++  (set! *g-pending* #f)
+   (define character (key-event-char event))
+   (define modifier (key-event-modifier event))
+   (define (plain? expected)
+@@ -36,6 +41,14 @@
+       (char? character)
+       (char=? character expected)))
+   (cond
++    ;; local patch: gg -> first entry, ge -> last entry
++    [(and g-pending? (plain? #\g))
++      (model.cursor-move-requested current-model 'first)]
++    [(and g-pending? (plain? #\e))
++      (model.cursor-move-requested current-model 'last)]
++    [(plain? #\g)
++      (set! *g-pending* #t)
++      (model.cursor-move-requested current-model 'stay)]
+     [(key-event-page-up? event)
+       (model.cursor-move-requested current-model 'previous-page)]
+     [(key-event-page-down? event)
+@@ -44,6 +57,8 @@
+       (model.cursor-move-requested current-model 'next)]
+     [(or (key-event-up? event) (plain? #\k))
+       (model.cursor-move-requested current-model 'previous)]
++    ;; local patch: Shift+h toggles hidden / git-ignored entries
++    [(plain? #\H) (model.show-hidden-toggle-requested current-model)]
+     [(or (key-event-right? event) (plain? #\l))
+       (model.cursor-expansion-requested current-model 'expand)]
+     [(or (key-event-left? event) (plain? #\h))
+diff --git a/src/adapters/helix/render.scm b/src/adapters/helix/render.scm
+index e9b5566..9998e07 100644
+--- a/src/adapters/helix/render.scm
++++ b/src/adapters/helix/render.scm
+@@ -136,7 +136,7 @@
+         [(member (tree.entry-kind entry) '(directory directory-link))
+           (run
+             (if (row.expanded? current-facts entry) "" "")
+-            base-style)]
++            (style-fg base-style (hash-ref current-theme 'directory-foreground)))]
+         [else #f])))
+   (if
+     icon-run
+@@ -159,6 +159,11 @@
+       (and
+         error-icon
+         (hash-ref current-theme 'filesystem-error-foreground))
++      ;; local patch: directory names always use the directory colour; git
++      ;; status on directories is shown only by the marker
++      (and
++        (member (tree.entry-kind entry) '(directory directory-link))
++        (hash-ref current-theme 'directory-foreground))
+       ; Colored statuses are exactly the Theme roles named after them.
+       ; Ignored has no role and dims the label instead.
+       (and git-status (hash-try-get current-theme git-status))))
+diff --git a/src/adapters/helix/theme.scm b/src/adapters/helix/theme.scm
+index edfd409..e07cd24 100644
+--- a/src/adapters/helix/theme.scm
++++ b/src/adapters/helix/theme.scm
+@@ -83,6 +83,9 @@
+     'created (foreground 'git-created-foreground '("diff.plus") Color/Green)
+     'unsaved-mark-foreground
+     (foreground 'unsaved-mark-foreground '("info") Color/Cyan)
++    ;; local patch: directory icon + name colour
++    'directory-foreground
++    (foreground 'directory-foreground '("ui.text.directory") Color/Yellow)
+     'icon-palette
+     (and
+       icons?
 diff --git a/src/adapters/helix.scm b/src/adapters/helix.scm
 index 2a864e3..8524794 100644
 --- a/src/adapters/helix.scm
@@ -181,61 +261,8 @@ index 2a864e3..8524794 100644
  
  (define (start! side width icons? guides? visibility theme-sources)
    (when *started?*
-diff --git a/src/adapters/helix/input.scm b/src/adapters/helix/input.scm
-index f0ed4e9..76a256d 100644
---- a/src/adapters/helix/input.scm
-+++ b/src/adapters/helix/input.scm
-@@ -44,6 +44,8 @@
-       (model.cursor-move-requested current-model 'next)]
-     [(or (key-event-up? event) (plain? #\k))
-       (model.cursor-move-requested current-model 'previous)]
-+    ;; local patch: Shift+h toggles hidden / git-ignored entries
-+    [(plain? #\H) (model.show-hidden-toggle-requested current-model)]
-     [(or (key-event-right? event) (plain? #\l))
-       (model.cursor-expansion-requested current-model 'expand)]
-     [(or (key-event-left? event) (plain? #\h))
-diff --git a/src/adapters/helix/render.scm b/src/adapters/helix/render.scm
-index e9b5566..19eba2c 100644
---- a/src/adapters/helix/render.scm
-+++ b/src/adapters/helix/render.scm
-@@ -136,7 +136,7 @@
-         [(member (tree.entry-kind entry) '(directory directory-link))
-           (run
-             (if (row.expanded? current-facts entry) "" "")
--            base-style)]
-+            (style-fg base-style (hash-ref current-theme 'directory-foreground)))]
-         [else #f])))
-   (if
-     icon-run
-@@ -161,7 +161,11 @@
-         (hash-ref current-theme 'filesystem-error-foreground))
-       ; Colored statuses are exactly the Theme roles named after them.
-       ; Ignored has no role and dims the label instead.
--      (and git-status (hash-try-get current-theme git-status))))
-+      (and git-status (hash-try-get current-theme git-status))
-+      ;; local patch: colour directory names
-+      (and
-+        (member (tree.entry-kind entry) '(directory directory-link))
-+        (hash-ref current-theme 'directory-foreground))))
-   (define label-base
-     (if
-       label-foreground
-diff --git a/src/adapters/helix/theme.scm b/src/adapters/helix/theme.scm
-index edfd409..e07cd24 100644
---- a/src/adapters/helix/theme.scm
-+++ b/src/adapters/helix/theme.scm
-@@ -83,6 +83,9 @@
-     'created (foreground 'git-created-foreground '("diff.plus") Color/Green)
-     'unsaved-mark-foreground
-     (foreground 'unsaved-mark-foreground '("info") Color/Cyan)
-+    ;; local patch: directory icon + name colour
-+    'directory-foreground
-+    (foreground 'directory-foreground '("ui.text.directory") Color/Yellow)
-     'icon-palette
-     (and
-       icons?
 diff --git a/src/domain/model.scm b/src/domain/model.scm
-index 357dc71..473f656 100644
+index 357dc71..1ffd6a6 100644
 --- a/src/domain/model.scm
 +++ b/src/domain/model.scm
 @@ -3,6 +3,7 @@
@@ -335,7 +362,18 @@ index 357dc71..473f656 100644
      '()))
  
  (define (row-facts model)
-@@ -577,6 +645,25 @@
+@@ -377,6 +445,10 @@
+                  (- (layout.ordinary-capacity current-layout))]
+                [(equal? direction 'next-page)
+                  (layout.ordinary-capacity current-layout)]
++               ;; local patch: gg / ge / pending g
++               [(equal? direction 'first) (- (length entries))]
++               [(equal? direction 'last) (length entries)]
++               [(equal? direction 'stay) 0]
+                [else (error "invalid Cursor movement")])]
+            [target
+              (cursor-target
+@@ -577,6 +649,25 @@
          'always))
      #f))
  
