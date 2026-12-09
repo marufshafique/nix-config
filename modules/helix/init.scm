@@ -2,6 +2,7 @@
 (require (prefix-in helix.static. "helix/static.scm"))
 (require "helix/keymaps.scm")
 (require "grove/grove.scm")
+(require "steel-pty/term.scm")   ; :open-term, :new-term, :switch-term, :hide-terminal, :lazygit
 (require "helix/components.scm")
 (require "helix/themes.scm")
 
@@ -55,6 +56,40 @@
 ;;   C-l      -> right window (inside the tree: back to the editor)
 ;; ---------------------------------------------------------------------------
 (keymap (global)
-        (normal (space (e ":toggle-file-tree"))
+        (normal (space (e ":toggle-file-tree")
+                       (l (g ":lazygit")))
                 (C-h ":focus-left")
                 (C-l "jump_view_right")))
+
+;; ---------------------------------------------------------------------------
+;; Vue: bridge vue-language-server (v3) <-> typescript-language-server.
+;; vue-language-server asks for TypeScript info with a `tsserver/request`
+;; notification ([[id, command, payload]]); forward it to the tsserver running
+;; @vue/typescript-plugin and send the answer back as `tsserver/response`.
+;; (Same as the tsserver/request handler in the Neovim config.)
+(require "helix/configuration.scm")
+(require "helix/misc.scm")
+
+(define (json-list x) (if (vector? x) (vector->list x) x))
+
+(define (vue-forward-tsserver-request! request)
+  (define fields (json-list request))
+  (define id (list-ref fields 0))
+  (send-lsp-command
+    "typescript-language-server"
+    "workspace/executeCommand"
+    (hash "command" "typescript.tsserverRequest"
+          "arguments" (list (list-ref fields 1) (list-ref fields 2)))
+    (lambda (response)
+      (send-lsp-notification
+        "vue-language-server"
+        "tsserver/response"
+        ;; JSON object keys arrive as symbols
+        (list (list id (if (and (hash? response) (hash-contains? response 'body))
+                           (hash-ref response 'body)
+                           void)))))))
+
+(register-lsp-notification-handler
+  "vue-language-server"
+  "tsserver/request"
+  (lambda (params) (for-each vue-forward-tsserver-request! (json-list params))))

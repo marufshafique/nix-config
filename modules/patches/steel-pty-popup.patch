@@ -1,0 +1,239 @@
+--- a/term.scm	2026-12-09 16:38:21.147551299 +0600
++++ b/term.scm	2026-12-09 16:38:21.187558558 +0600
+@@ -116,23 +116,34 @@
+     ; base-color
+     [else (if fg? base-color-fg base-color)]))
+ 
+-(define (cell-fg-bg->style base-style base-color-fg base-color-bg fg bg theme-base-color-fg)
+-  (when base-color-bg
+-    (set-style-bg! base-style
+-                   (or (attribute->color (term/color-attribute-set! bg bg-attr)
+-                                         bg-attr
+-                                         base-color-bg
+-                                         #f
+-                                         theme-base-color-fg)
+-                       Color/Black)))
++;; local patch: the original wrote each cell's colour into the shared default
++;; colour objects (theme fg/bg), so after one highlighted cell every
++;; default-coloured cell inherited that colour (background bleed). Write cell
++;; colours into scratch objects and leave the defaults untouched.
++(define cell-fg-scratch (Color/rgb 0 0 0))
++(define cell-bg-scratch (Color/rgb 0 0 0))
++
++(define (cell-attribute->color attr rgb scratch default)
++  (cond
++    [(int? attr)
++     (set-color-indexed! scratch attr)
++     scratch]
++    [attr
++     (set-color-rgb! scratch (ffi-vector-ref rgb 0) (ffi-vector-ref rgb 1) (ffi-vector-ref rgb 2))
++     scratch]
++    [else default]))
+ 
++(define (cell-fg-bg->style base-style base-color-fg base-color-bg fg bg theme-base-color-fg)
++  (set-style-bg! base-style
++                 (cell-attribute->color (term/color-attribute-set! bg bg-attr)
++                                        bg-attr
++                                        cell-bg-scratch
++                                        (or base-color-bg Color/Reset)))
+   (set-style-fg! base-style
+-                 (or (attribute->color (term/color-attribute-set! fg fg-attr)
+-                                       fg-attr
+-                                       base-color-fg
+-                                       #t
+-                                       theme-base-color-fg)
+-                     Color/White)))
++                 (cell-attribute->color (term/color-attribute-set! fg fg-attr)
++                                        fg-attr
++                                        cell-fg-scratch
++                                        (or theme-base-color-fg Color/White))))
+ 
+ (define (for-each func lst)
+   (if (null? lst)
+@@ -1197,3 +1208,186 @@
+   (when *xplr*
+     (stop-terminal *xplr*)
+     (set! *xplr* #f)))
++
++;;;;; Floating popup terminal (local patch) ;;;;;
++;; Runs a command in a centred floating terminal (e.g. lazygit). The popup
++;; closes itself when the command exits: the command runs under /bin/sh,
++;; which prints an invisible OSC marker afterwards.
++
++(provide open-popup-command
++         lazygit)
++
++;; Percent of the editor area the popup covers
++(define *popup-width-percent* 90)
++(define *popup-height-percent* 90)
++
++(define *popup-exit-marker* "\x1b;]777;hx-popup-exit\x07;")
++
++(define (popup-calculate-area state rect)
++  (define width (max 20 (quotient (* *popup-width-percent* (area-width rect)) 100)))
++  (define height (max 6 (quotient (* *popup-height-percent* (area-height rect)) 100)))
++  (define rows (- height 2))
++  (define cols (- width 2))
++  ;; Resize the pty only when the popup size actually changes
++  (unless (and (equal? rows (unbox (Terminal-viewport-height state)))
++               (equal? cols (unbox (Terminal-viewport-width state))))
++    (term-resize-from-term state rows cols)
++    (set-box! (Terminal-viewport-height state) rows))
++  (area (+ (area-x rect) (quotient (- (area-width rect) width) 2))
++        (+ (area-y rect) (quotient (- (area-height rect) height) 2))
++        width
++        height))
++
++(define (popup-render state rect frame)
++
++  (define now (instant/now))
++
++  ;; If this is still alive, keep it around
++  (unless (unbox (Terminal-kill-switch state))
++
++    (define block-area (popup-calculate-area state rect))
++
++    ;; vte columns are drawn one cell right of x-offset, so don't add the
++    ;; border's +1 here, or the last column lands on the right border
++    (define x-offset (area-x block-area))
++    (define y-offset (+ 1 (area-y block-area)))
++
++    (define style-cursor (Terminal-style-cursor state))
++    ; (define color-cursor-fg (Terminal-color-cursor-fg state))
++    ; (define color-cursor-bg (Terminal-color-cursor-bg state))
++
++    (define color-cursor-fg (or (style->fg (theme->fg *helix.cx*)) Color/White))
++    ;; If the background is missing?
++    (define color-cursor-bg (style->bg (theme->bg *helix.cx*)))
++
++    (define *vte* (Terminal-*vte* state))
++    (define cursor (Terminal-cursor state))
++    (define cell-str (Terminal-str-cell state))
++
++    (define cell-fg (Terminal-cell-fg state))
++    (define cell-bg (Terminal-cell-bg state))
++    (define theme-base-color-fg (style->fg (theme->fg *helix.cx*)))
++
++    ;; Keep a record of the state of the area for the event handler.
++    (set-box! (Terminal-area state) block-area)
++
++    ;; Clear out the target for the terminal
++    (buffer/clear frame block-area)
++    ;; Render a block
++    ; (block/render frame block-area (make-block (style) (style) "all" "plain"))
++    (block/render frame
++                  block-area
++                  (make-block (theme->bg *helix.cx*) (theme->bg *helix.cx*) "all" "plain"))
++
++    ;; TODO: Don't render while its being dragged around. We should probably
++    ;; rendering something like "<Rendering paused while window is being dragged>"
++    (unless (unbox (Terminal-dragged? state))
++
++      ;; Start at 0
++      (vte/reset-iterator! *vte*)
++
++      (while (vte/advance-iterator-and-update-cells! *vte* cell-str cell-bg cell-fg)
++             (cell-fg-bg->style style-cursor
++                                color-cursor-fg
++                                color-cursor-bg
++                                cell-fg
++                                cell-bg
++                                theme-base-color-fg)
++             (frame-set-string! frame
++                                (+ x-offset (vte/iter-x *vte*))
++                                (+ y-offset (vte/iter-y *vte*))
++                                cell-str
++                                style-cursor)))
++
++    ;; (log::info! (to-string "Rendering time: " (duration->string (instant/elapsed now))))
++
++    ;; Update the cursor accordingly
++    (set-position-row! cursor (+ y-offset (vte/cursor-y *vte*)))
++    (set-position-col! cursor (+ x-offset (vte/cursor-x *vte*) 1))))
++
++
++(define (popup-send! state bytes)
++  (pty-process-send-command (Terminal-*pty-process* state) bytes)
++  event-result/consume)
++
++;; Every key goes to the program in the popup; nothing leaks to the editor.
++(define (popup-event-handler state event)
++  (define char (key-event-char event))
++  (define modifier (key-event-modifier event))
++  (cond
++    [(unbox (Terminal-kill-switch state)) event-result/close]
++    ;; Ctrl-Esc: force close (kills the program)
++    [(and (key-event-escape? event) (equal? modifier key-modifier-ctrl))
++     (stop-terminal state)
++     event-result/close]
++    [(and (key-event-tab? event) (equal? modifier key-modifier-shift)) (popup-send! state "\x1b;[Z")]
++    ;; Ctrl-<letter> -> control character
++    [(and char
++          (equal? modifier key-modifier-ctrl)
++          (char<=? #\a (char-downcase char))
++          (char<=? (char-downcase char) #\z))
++     (pty-process-send-command-char (Terminal-*pty-process* state)
++                                    (integer->char (- (char->integer (char-downcase char)) 96)))
++     event-result/consume]
++    [(and char (equal? modifier key-modifier-alt))
++     (pty-process-send-command (Terminal-*pty-process* state) "\x1b;")
++     (pty-process-send-command-char (Terminal-*pty-process* state) char)
++     event-result/consume]
++    [(key-event-page-up? event) (popup-send! state "\x1b;[5~")]
++    [(key-event-page-down? event) (popup-send! state "\x1b;[6~")]
++    [(key-event-home? event) (popup-send! state "\x1b;[H")]
++    [(key-event-end? event) (popup-send! state "\x1b;[F")]
++    [(key-event-delete? event) (popup-send! state "\x1b;[3~")]
++    [else
++     (set-box! (Terminal-focused? state) #t)
++     (let ([result (terminal-event-handler state event)])
++       (if (equal? result event-result/ignore) event-result/consume result))]))
++
++(define (show-popup term)
++  (set-box! (Terminal-focused? term) #t)
++  (set-box! (Terminal-active term) #t)
++  (push-component! (new-component! (Terminal-name term)
++                                   term
++                                   popup-render
++                                   (hash "handle_event"
++                                         popup-event-handler
++                                         "cursor"
++                                         terminal-cursor-handler))))
++
++(define *popups* (hash))
++
++;;@doc
++;; Run `command` (a shell command line) in a floating terminal, in the
++;; workspace root. Only one popup per name is open at a time.
++(define (open-popup-command name command)
++  (define existing (hash-try-get *popups* name))
++  (unless (and existing (not (unbox (Terminal-kill-switch existing))))
++    (define self (box #f))
++    (define term
++      (make-terminal name
++                     "/bin/sh"
++                     24
++                     80
++                     (lambda (terminal)
++                       (pty-process-send-command
++                        (Terminal-*pty-process* terminal)
++                        (string-append "cd '"
++                                       (helix-find-workspace)
++                                       "' && clear && "
++                                       command
++                                       "; printf '\\033]777;hx-popup-exit\\007'\r")))
++                     (lambda (vte line)
++                       (if (string-contains? line *popup-exit-marker*)
++                           (let ([t (unbox self)])
++                             (when t
++                               (stop-terminal t)
++                               (helix.redraw)))
++                           (vte/advance-bytes vte line)))))
++    (set-box! self term)
++    (set! *popups* (hash-insert *popups* name term))
++    (show-popup term)))
++
++;;@doc
++;; Open lazygit in a floating terminal
++(define (lazygit)
++  (open-popup-command "lazygit" "TERM=xterm-256color lazygit"))
