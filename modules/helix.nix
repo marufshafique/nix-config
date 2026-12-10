@@ -69,13 +69,10 @@ in
         normal = "block";
         select = "underline";
       };
+      keys.select.o = "flip_selections";
     };
     languages = {
       language-server = {
-        # Vue language server v3: TypeScript inside .vue files is served by
-        # typescript-language-server with @vue/typescript-plugin; vue-language-server
-        # sends its TypeScript requests through tsserver/request, which init.scm
-        # bridges to typescript-language-server.
         typescript-language-server.config.plugins = [
           {
             name = "@vue/typescript-plugin";
