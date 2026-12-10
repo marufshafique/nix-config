@@ -1,5 +1,5 @@
---- a/term.scm	2026-12-09 16:38:21.147551299 +0600
-+++ b/term.scm	2026-12-09 16:38:21.187558558 +0600
+--- a/term.scm	2026-12-10 14:31:49.193583417 +0600
++++ b/term.scm	2026-12-10 14:31:57.535678629 +0600
 @@ -116,23 +116,34 @@
      ; base-color
      [else (if fg? base-color-fg base-color)]))
@@ -50,7 +50,7 @@
  
  (define (for-each func lst)
    (if (null? lst)
-@@ -1197,3 +1208,186 @@
+@@ -1197,3 +1208,199 @@
    (when *xplr*
      (stop-terminal *xplr*)
      (set! *xplr* #f)))
@@ -61,7 +61,18 @@
 +;; which prints an invisible OSC marker afterwards.
 +
 +(provide open-popup-command
-+         lazygit)
++         lazygit
++         on-popup-close!)
++
++;; Functions (no arguments) run after a popup closes, e.g. to reload buffers
++;; that the program in the popup changed.
++(define *popup-close-hooks* '())
++
++(define (on-popup-close! hook)
++  (set! *popup-close-hooks* (cons hook *popup-close-hooks*)))
++
++(define (run-popup-close-hooks!)
++  (for-each (lambda (hook) (hook)) *popup-close-hooks*))
 +
 +;; Percent of the editor area the popup covers
 +(define *popup-width-percent* 90)
@@ -165,6 +176,7 @@
 +    ;; Ctrl-Esc: force close (kills the program)
 +    [(and (key-event-escape? event) (equal? modifier key-modifier-ctrl))
 +     (stop-terminal state)
++     (run-popup-close-hooks!)
 +     event-result/close]
 +    [(and (key-event-tab? event) (equal? modifier key-modifier-shift)) (popup-send! state "\x1b;[Z")]
 +    ;; Ctrl-<letter> -> control character
@@ -227,6 +239,7 @@
 +                           (let ([t (unbox self)])
 +                             (when t
 +                               (stop-terminal t)
++                               (run-popup-close-hooks!)
 +                               (helix.redraw)))
 +                           (vte/advance-bytes vte line)))))
 +    (set-box! self term)

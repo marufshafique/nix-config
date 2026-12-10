@@ -54,8 +54,35 @@
     (grove-focus!)))
 
 ;; ---------------------------------------------------------------------------
+;; Reload buffers from disk when focus comes back to the editor: the terminal
+;; regains focus (e.g. after an agent or git changed files in another pane), or
+;; a popup such as lazygit closes. Only on those focus changes, never on a timer.
+;; :reload throws away unsaved edits, so buffers with unsaved changes are kept:
+;; with none, reload everything; otherwise reload just the current buffer if
+;; it is clean.
+;; ---------------------------------------------------------------------------
+(require (prefix-in helix. "helix/commands.scm"))
+
+(define (any-dirty? documents)
+  (cond
+    [(null? documents) #f]
+    [(editor-document-dirty? (car documents)) #t]
+    [else (any-dirty? (cdr documents))]))
+
+(define (reload-clean-buffers!)
+  (cond
+    [(not (any-dirty? (editor-all-documents)))
+     (helix.reload-all)]
+    [(not (editor-document-dirty? (editor->doc-id (editor-focus))))
+     (helix.reload)]))
+
+(register-hook 'terminal-focus-gained reload-clean-buffers!)
+(on-popup-close! reload-clean-buffers!)
+
+;; ---------------------------------------------------------------------------
 ;; Keys
 ;;   Space e  -> toggle the file tree
+;;               (in the tree: n -> new file, or new folder if the name ends in /)
 ;;   Space l g -> lazygit popup
 ;;   Space l r -> revert the git hunk under the cursor
 ;;   C-h      -> left window, or into the file tree
