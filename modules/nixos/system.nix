@@ -1,4 +1,4 @@
-{ ... }:
+{ pkgs, ... }:
 {
   # Printing (also provides cups-pk-helper for the dms system check).
   services.printing.enable = true;
@@ -7,8 +7,12 @@
   services.fwupd.enable = true;
   services.fstrim.enable = true;
 
-  # Fingerprint reader daemon (dms system check). Enroll with: fprintd-enroll
-  services.fprintd.enable = true;
+  # Fingerprint reader daemon. DISABLED: no fingerprint HW on this machine
+  # (lsusb shows no Validity/Synaptics/Elan/Goodix device), and fprintd
+  # was stalling D-Bus/PAM for ~30s right when the greeter starts
+  # (22:03:21 start -> 22:03:52 deactivate), overlapping the frozen
+  # keyboard/mouse window. Re-enable only if you add a reader + enroll.
+  services.fprintd.enable = false;
 
   hardware.graphics = {
     enable = true;
@@ -18,13 +22,40 @@
 
   hardware.bluetooth = {
     enable = true;
-    powerOnBoot = true;
-    settings = {
-      General = {
-        Experimental = true;
-        FastConnectable = true;
-      };
+    # Was powerOnBoot=true + Experimental + FastConnectable. The MediaTek
+    # MT7922 BT (0e8d:0616, same USB bus as KB/mouse) took ~20.5s for
+    # "Device setup" on the frozen boot, pinning systemd-rfkill at 26s
+    # and bluetoothd start right through the greeter window. Keep
+    # powerOnBoot=false so the greeter never waits for the controller;
+    # bluetooth-autopower.service below powers it on after graphical.target.
+    powerOnBoot = false;
+  };
+
+  # Delayed Bluetooth power-on: runs after graphical.target so the login
+  # prompt never blocks on the controller, but BT is already on by the
+  # time you reach the desktop (no manual toggle needed). Retries while
+  # the adapter finishes initializing.
+  systemd.services.bluetooth-autopower = {
+    description = "Power on Bluetooth controller after boot";
+    after = [
+      "bluetooth.service"
+      "graphical.target"
+    ];
+    wants = [ "bluetooth.service" ];
+    wantedBy = [ "graphical.target" ];
+    path = [ pkgs.bluez ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
     };
+    script = ''
+      for i in $(seq 1 15); do
+        bluetoothctl show | grep -q 'Powered: yes' && exit 0
+        bluetoothctl power on
+        sleep 2
+      done
+      bluetoothctl show | grep -q 'Powered: yes'
+    '';
   };
 
   # Allow trusted user to use it nix env
@@ -56,6 +87,11 @@
     #media-session.enable = true;
   };
 
+  # Explicit libinput (replaces deprecated services.xserver.libinput).
+  # Ensures udev hwdb/quirks apply to the MCHOSE + ZMK Corne devices behind
+  # the ASM107x/GenesysLogic hub chain before the greeter's niri starts.
+  services.libinput.enable = true;
+
   # Enable touchpad support (enabled default in most desktopManager).
   # services.xserver.libinput.enable = true;
 
@@ -84,9 +120,13 @@
   # modules/niri/config.kdl (now commented out), not by logind.
   services.logind.settings.Login.IdleAction = "ignore";
 
-  # Enable auto update
+  # Auto update DISABLED: the daily timer fires at boot when the machine was
+  # off at midnight, so `nixos-rebuild`-style builds compete for NVMe/CPU
+  # with greetd + niri + podman-penpot right at the login prompt.
+  # Update manually (`nixos-rebuild switch --flake ...`) or re-enable with
+  # dates = "02:00" on an always-on machine.
   system.autoUpgrade = {
-    enable = true;
+    enable = false;
     allowReboot = false;
     dates = "daily";
   };

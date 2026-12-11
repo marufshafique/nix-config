@@ -26,6 +26,12 @@
     enable = true;
   };
 
+  # Greeter input permissions: /dev/input/event* are root:input 660 with no
+  # logind ACL until the seat activates. dms-greeter was only in `video`,
+  # so niri could render (password field visible) while libinput couldn't
+  # open keyboards/mice yet. Adding `input` closes that race.
+  users.users.dms-greeter.extraGroups = [ "input" ];
+
   # File indexer powering DMS launcher file results.
   # Not provided by the dms flake, still comes from nixpkgs
   # (renamed upstream: programs.dsearch -> programs.dux-search).

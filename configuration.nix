@@ -14,9 +14,14 @@
     "flakes"
   ];
 
+  # Scoped hidraw access for gaming/keyboard tooling (was blanket
+  # KERNEL=="hidraw*", MODE="0666" on all 8+ hidraw nodes incl. MSI MYSTIC
+  # LIGHT + USB audio - world-writable + udev churn on every boot).
+  # MCHOSE G3 V2 = 3837:418c/4245, ZMK Corne = 1d50:615e.
   services.udev.extraRules = ''
-    	  KERNEL=="hidraw*", SUBSYSTEM=="hidraw", MODE="0666"
-    	'';
+    SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3837", MODE="0666"
+    SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="615e", MODE="0666"
+  '';
 
   services.ollama = {
     enable = true;

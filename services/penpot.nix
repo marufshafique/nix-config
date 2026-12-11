@@ -37,7 +37,12 @@ in
   };
 
   virtualisation.oci-containers.containers = {
+    # Dev-only stack: do NOT autostart at boot. 8 containers (JVM backend,
+    # postgres, valkey, ...) cost ~10s (admin-console alone 9.9s) and spike
+    # NVMe/CPU right when greetd + niri start. Start on demand with:
+    #   systemctl start podman-penpot-backend podman-penpot-frontend [...]
     penpot-frontend = {
+      autoStart = false;
       image = "docker.io/penpotapp/frontend:${penpotVersion}";
       networks = [ "penpot" ];
       ports = [ "9001:8080" ];
@@ -59,6 +64,7 @@ in
     };
 
     penpot-backend = {
+      autoStart = false;
       image = "docker.io/penpotapp/backend:${penpotVersion}";
       networks = [ "penpot" ];
       volumes = [ "${penpotDir}/assets:/opt/data/assets" ];
@@ -94,6 +100,7 @@ in
     };
 
     penpot-admin-console = {
+      autoStart = false;
       image = "docker.io/penpotapp/admin-console:${penpotVersion}";
       networks = [ "penpot" ];
       dependsOn = [ "penpot-postgres" ];
@@ -109,6 +116,7 @@ in
     };
 
     penpot-mcp = {
+      autoStart = false;
       image = "docker.io/penpotapp/mcp:${penpotVersion}";
       networks = [ "penpot" ];
       environment = {
@@ -117,6 +125,7 @@ in
     };
 
     penpot-exporter = {
+      autoStart = false;
       image = "docker.io/penpotapp/exporter:${penpotVersion}";
       networks = [ "penpot" ];
       dependsOn = [ "penpot-valkey" ];
@@ -131,6 +140,7 @@ in
     };
 
     penpot-postgres = {
+      autoStart = false;
       image = "docker.io/library/postgres:15";
       networks = [ "penpot" ];
       volumes = [ "${penpotDir}/postgres:/var/lib/postgresql/data" ];
@@ -145,6 +155,7 @@ in
     };
 
     penpot-valkey = {
+      autoStart = false;
       image = "docker.io/valkey/valkey:8.1";
       networks = [ "penpot" ];
       environment = {
@@ -154,6 +165,7 @@ in
     };
 
     penpot-mailpit = {
+      autoStart = false;
       image = "docker.io/axllent/mailpit:v1";
       networks = [ "penpot" ];
       ports = [ "8025:8025" ];
