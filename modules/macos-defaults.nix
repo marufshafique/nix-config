@@ -1,64 +1,33 @@
-{ ... }:
+{ config, ... }:
+let
+  user = config.system.primaryUser;
+in
 {
-  system.defaults.CustomUserPreferences."com.apple.symbolichotkeys".AppleSymbolicHotKeys = {
-    # Free ctrl-space / ctrl-opt-space so herdr can claim them as its prefix.
-    "60" = {
-      enabled = false;
-    };
-    "61" = {
-      enabled = false;
-    };
-  };
+  # Disable ctrl-space / ctrl-opt-space (60/61, input source switching) so herdr
+  # can claim them as its prefix. Merged with -dict-add rather than set through
+  # CustomUserPreferences, which replaces the whole AppleSymbolicHotKeys
+  # dictionary and wipes every other macOS shortcut (Mission Control etc.).
+  system.activationScripts.postActivation.text = ''
+    echo "disabling ctrl-space input source shortcuts for herdr..." >&2
+    for key in 60 61; do
+      launchctl asuser "$(id -u ${user})" sudo -u ${user} \
+        defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys \
+        -dict-add "$key" '{ enabled = 0; }'
+    done
+  '';
 
   system.defaults.dock.mru-spaces = false;
-  system.defaults.spaces.spans-displays = true;
+
+  # Separate Spaces per display, so every monitor gets its own menu bar.
+  system.defaults.spaces.spans-displays = false;
+
+  # Clicking a Dock icon jumps to the Space holding that app's windows.
+  system.defaults.NSGlobalDomain.AppleSpacesSwitchOnActivate = true;
 
   system.defaults.universalaccess.reduceMotion = true;
 
   system.defaults.CustomUserPreferences."com.apple.dock" = {
     workspaces-swoosh-animation-off = true;
     expose-animation-duration = 0.0;
-  };
-
-  system.defaults.CustomUserPreferences."com.apple.symbolichotkeys".AppleSymbolicHotKeys = {
-    "79" = {
-      enabled = false;
-    };
-    "80" = {
-      enabled = false;
-    };
-    "81" = {
-      enabled = false;
-    };
-    "82" = {
-      enabled = false;
-    };
-    "118" = {
-      enabled = false;
-    };
-    "119" = {
-      enabled = false;
-    };
-    "120" = {
-      enabled = false;
-    };
-    "121" = {
-      enabled = false;
-    };
-    "122" = {
-      enabled = false;
-    };
-    "123" = {
-      enabled = false;
-    };
-    "124" = {
-      enabled = false;
-    };
-    "125" = {
-      enabled = false;
-    };
-    "126" = {
-      enabled = false;
-    };
   };
 }

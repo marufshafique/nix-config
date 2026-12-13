@@ -9,7 +9,7 @@ One repo drives three targets (see `flake.nix` outputs):
 | Target | Attr | What it manages |
 |---|---|---|
 | NixOS system | `.#nixos` | Whole OS (`configuration.nix`) + Home Manager as a NixOS module (`home.nix`) |
-| macOS system | `.#macos` | macOS system defaults, Aerospace, Sketchybar + Home Manager as a darwin module (`marufs.nix`) |
+| macOS system | `.#macos` | macOS system defaults + Home Manager as a darwin module (`marufs.nix`) |
 | Home only (mac, no sudo) | `.#marufs` | Standalone Home Manager for user `marufs` (`marufs.nix`) |
 
 ## Layout
@@ -23,7 +23,7 @@ modules/
   default.nix        # module bundle imported by home.nix (Linux desktop set)
   neovim.nix + neovim/   # Neovim plugins, LSP, keymaps (keymaps.lua, plugin/*.lua)
   niri/ cosmic/ nixos/   # Linux desktop / OS modules
-  aerospace.nix sketchybar.nix macos-defaults.nix  # macOS modules
+  macos-defaults.nix  # macOS modules
   zsh.nix tmuxconf.nix helix.nix ghostty.nix alacritty.nix ...
 ```
 
@@ -59,8 +59,7 @@ reflects the machine you're building on.
 sudo darwin-rebuild switch --flake .#macos
 ```
 
-Why `sudo`: this applies system-wide macOS settings (`macos-defaults.nix`, Sketchybar,
-Aerospace wiring) in addition to the user config. `--flake .#macos` selects
+Why `sudo`: this applies system-wide macOS settings (`macos-defaults.nix`) in addition to the user config. `--flake .#macos` selects
 `darwinConfigurations.macos`.
 
 ### macOS (home only, no sudo)
