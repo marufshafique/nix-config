@@ -12,7 +12,7 @@ in
     for key in 60 61; do
       launchctl asuser "$(id -u ${user})" sudo -u ${user} \
         defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys \
-        -dict-add "$key" '{ enabled = 0; }'
+        -dict-add "$key" '<dict><key>enabled</key><false/></dict>'
     done
   '';
 
